@@ -1,0 +1,12 @@
+{
+  "name": "sse-stream-failover",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Failover for OpenAI-compatible SSE upstreams that answer 200 and report failure inside the event stream",
+  "scripts": {
+    "test": "NO_PROXY=127.0.0.1,localhost node test.ts",
+    "demo": "NO_PROXY=127.0.0.1,localhost node demo.ts"
+  },
+  "engines": { "node": ">=22.6" }
+}
