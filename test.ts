@@ -95,6 +95,26 @@ check("classify error+choices = other", classifyDataPayload({ error: {}, choices
   check("400 stops the chain", r.attempts.join(",") === "m1");
 }
 
+// 8. regression: a pre-commit attempt must not leak frames to the client.
+// Pre-fix, m1's role-only delta was forwarded, then m2's content arrived, so the
+// caller parsed two different streams as one answer.
+{
+  const { r, events, text } = await scenario("error_after_role", ["m1", "m2"], 300, "healthy");
+  // m2's own role-only delta is legitimate and must be flushed on commit; m1's is
+  // not. Both frames are byte-identical, so the count is the discriminator:
+  // leaking the dead attempt yields two role frames, a correct flush yields one.
+  const roleFrames = events.filter(
+    (e) => e.kind === "data" && classifyDataPayload(e.json) === "other",
+  );
+  check(
+    "error_after_role leaks no frame from the dead attempt",
+    roleFrames.length === 1,
+    `role frames=${roleFrames.length}`,
+  );
+  check("error_after_role still delivers m2 exactly once", text === "Hello world", text);
+  check("error_after_role commitment is on m2", r.committed === true);
+}
+
 console.log(results.join("\n"));
 console.log(failures === 0 ? `\n${results.length}/${results.length} checks passed` : `\n${failures} FAILED`);
 if (failures) process.exit(1);

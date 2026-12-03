@@ -121,13 +121,28 @@ export async function runChain(
         timer = setTimeout(() => { ac.abort(); resolve("ttft_timeout"); }, ttftMs);
       });
 
+      // Nothing reaches the client before commit. A pre-commit attempt may still
+      // be abandoned (error, hang), and forwarding its role-only/metadata frames
+      // would splice a dead attempt onto the next model's stream.
+      const pending: SseEvent[] = [];
+
       const consume = async (): Promise<"done" | "eof" | "error_after_commit"> => {
         for await (const ev of readSse(res.body!)) {
-          if (ev.kind === "comment") { opts.onEvent(ev); continue; }
-          if (ev.kind === "done") { opts.onEvent(ev); return "done"; }
+          if (ev.kind === "comment") {
+            if (committed) opts.onEvent(ev); else pending.push(ev);
+            continue;
+          }
+          if (ev.kind === "done") {
+            if (committed) { opts.onEvent(ev); return "done"; }
+            // [DONE] with no content: an empty-but-complete answer. Flush what we held.
+            for (const p of pending) opts.onEvent(p);
+            pending.length = 0;
+            opts.onEvent(ev);
+            return "done";
+          }
           const cls = classifyDataPayload(ev.json);
           if (cls === "error") {
-            if (!committed) { ac.abort(); throw new Error("stream_error_before_commit"); }
+            if (!committed) { ac.abort(); pending.length = 0; throw new Error("stream_error_before_commit"); }
             opts.onEvent(ev);
             opts.onEvent({ kind: "done" });
             return "error_after_commit";
@@ -135,11 +150,17 @@ export async function runChain(
           if (cls === "content") {
             committed = true;
             if (timer) clearTimeout(timer);
+            for (const p of pending) opts.onEvent(p);
+            pending.length = 0;
             opts.onEvent(ev);
             continue;
           }
-          opts.onEvent(ev); // role-only / metadata
+          // role-only / metadata / finish_reason: hold until commit
+          pending.push(ev);
         }
+        // EOF before any content and without [DONE]: the attempt failed silently.
+        // Treat it as a retryable pre-commit failure, not a successful empty answer.
+        if (!committed) { pending.length = 0; throw new Error("stream_eof_before_commit"); }
         return "eof";
       };
 

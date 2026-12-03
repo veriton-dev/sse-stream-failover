@@ -17,6 +17,12 @@ model's whole queue budget.
    (`choices[0].delta.content` or `tool_calls`) — not on the `200`, and not on the first `data:` line.
    OpenAI-compatible upstreams routinely emit `{"choices":[{"delta":{"role":"assistant"}}]}` before they
    fail, so a gate that commits on the first data event commits one event too early and reproduces the bug.
+   Corollary, and the subtler half: **nothing is forwarded before commit.** Role-only deltas, keepalive
+   comments and `finish_reason` frames are held in a buffer and flushed in order only once a content event
+   arrives on the same attempt. Forwarding them live still leaks a dead attempt into the answer — the
+   caller sees model A's role frame stitched onto model B's content, and the stream looks like one answer
+   that changed its mind. `test.ts` case 8 pins this: pre-fix the chain emits two role frames for one
+   answer, post-fix one.
 2. **After a content token there is no transparent failover.** Emit an `{error}` event and `[DONE]` so the
    caller can retry the whole turn. Splicing the next model's stream onto a delivered prefix produces a
    duplicated, garbled answer — worse than an honest failure.
@@ -30,7 +36,7 @@ model otherwise consumes the entire client timeout while appearing healthy.
 | --- | --- |
 | `failover.ts` | `classifyDataPayload`, `readSse`, `runChain` — the library. ~180 lines, stdlib only |
 | `server.ts` | local `node:http` SSE server that reproduces five shapes: `error_first`, `error_after_role`, `error_mid_stream`, `healthy`, `hang` |
-| `test.ts` | 22 checks over all shapes plus the classifier and status-code policy |
+| `test.ts` | 25 checks over all shapes plus the classifier, status-code policy and the no-pre-commit-leak regression |
 | `demo.ts` | the latency table below, regenerated on every run |
 
 No network calls, no API key, no provider account. Everything runs on `127.0.0.1`.
@@ -40,7 +46,7 @@ No network calls, no API key, no provider account. Everything runs on `127.0.0.1
 Node 22.6+ (native TypeScript type stripping, no build step, no dependencies).
 
 ```bash
-npm test     # 22/22 checks
+npm test     # 25/25 checks
 npm run demo # latency table
 ```
 

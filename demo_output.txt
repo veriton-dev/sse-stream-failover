@@ -1,12 +1,12 @@
 shape                strategy       attempts  first_byte_ms  text_delivered     surfaced
 -------------------- -------------- --------- -------------- ------------------ -------------------
-error_first          failover       2         29             "Hello world"      -
-error_first          no_retry       1         9              ""                 all_failed
-error_after_role     failover       2         4              "Hello world"      -
-error_after_role     no_retry       1         6              ""                 all_failed
+error_first          failover       2         53             "Hello world"      -
+error_first          no_retry       1         0              ""                 all_failed
+error_after_role     failover       2         19             "Hello world"      -
+error_after_role     no_retry       1         0              ""                 all_failed
 error_mid_stream     failover       1         4              "The answer so"    502
 error_mid_stream     no_retry       1         3              "The answer so"    502
 healthy              failover       1         4              "Hello world"      -
 healthy              no_retry       1         4              "Hello world"      -
-hang                 failover       2         2              "Hello world"      -
-hang                 no_retry       1         7              ""                 all_failed
+hang                 failover       2         259            "Hello world"      -
+hang                 no_retry       1         0              ""                 all_failed
